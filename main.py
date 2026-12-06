@@ -3,15 +3,13 @@ from discord.ext import commands
 import aiohttp
 import os
 
-# --- CONFIG RAILWAY ---
 TOKEN = os.getenv("DISCORD_TOKEN")
-FORUM_CHANNEL_ID = 1578887382617563230
+FORUM_CHANNEL_ID = 1578887382617563230  # ╭🔨・ʙᴀɴ-ᴡᴀʀɴ - NUOVO FORUM
 GUILD_ID = 1577793166525079592
 
 intents = discord.Intents.default()
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-# --- FUNZIONE PER PRENDERE FACCIA ROBLOX ---
 async def get_roblox_data(username):
     async with aiohttp.ClientSession() as session:
         async with session.post("https://users.roblox.com/v1/usernames/users", json={"usernames": [username], "excludeBannedUsers": False}) as r:
@@ -19,12 +17,31 @@ async def get_roblox_data(username):
             if not data.get("data"):
                 return None, None
             user_id = data["data"][0]["id"]
-        
         async with session.get(f"https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds={user_id}&size=420x420&format=Png&isCircular=false") as r2:
             data2 = await r2.json()
             avatar = data2["data"][0]["imageUrl"]
             return user_id, avatar
     return None, None
+
+# --- BOTTONE REVOCA BAN ---
+class RevocaBanView(discord.ui.View):
+    def __init__(self, nome_giocatore):
+        super().__init__(timeout=None)
+        self.nome_giocatore = nome_giocatore
+
+    @discord.ui.button(label="✅ REVOCA BAN", style=discord.ButtonStyle.green, custom_id="revoca_ban_btn")
+    async def revoca_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        button.disabled = True
+        button.label = "✅ BAN REVOCATO"
+        await interaction.response.edit_message(view=self)
+        embed = discord.Embed(
+            title="✅ BAN REVOCATO",
+            description=f"{interaction.user.mention} ha revocato il ban di **{self.nome_giocatore}**\n\nIl giocatore **{self.nome_giocatore}** è stato **SBANNATO** e può tornare in città.",
+            color=0x00FF00
+        )
+        embed.set_footer(text=f"Revocato da: {interaction.user.display_name}")
+        embed.set_author(name=interaction.user.display_name, icon_url=interaction.user.display_avatar.url)
+        await interaction.channel.send(content=f"{interaction.user.mention} ha revocato il ban di **{self.nome_giocatore}** - SBANNATO ✅", embed=embed)
 
 # --- MODAL BAN ---
 class BanModal(discord.ui.Modal, title="BAN - Cittadino"):
@@ -36,27 +53,29 @@ class BanModal(discord.ui.Modal, title="BAN - Cittadino"):
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         user_id, avatar = await get_roblox_data(self.nome.value)
-
         embed = discord.Embed(
             title="🔨 BAN - CITTADINO ESPULSO DALLA CITTÀ",
-            description=f"Si comunica ufficialmente che il cittadino **{self.nome.value}** è stato **BANNATO** dalla città.\n\nLa decisione è stata presa dallo staff dopo aver valutato la gravità di quanto accaduto.\nIl cittadino non potrà più entrare in città per il periodo indicato qui sotto.",
+            description=f"Si comunica ufficialmente che il cittadino **{self.nome.value}** è stato **BANNATO** dalla città.\n\nLa decisione è stata presa dallo staff dopo aver valutato la gravità di quanto accaduto.",
             color=0xFF0000
         )
         if avatar:
             embed.set_thumbnail(url=avatar)
             embed.set_image(url=avatar)
         embed.add_field(name="👤 Nome Roblox", value=f"`{self.nome.value}`", inline=False)
-        embed.add_field(name="📅 Durata Ban", value=f"**{self.giorni.value} giorni** - Se c'è scritto perma è PERMANENTE, non può più tornare.", inline=False)
+        embed.add_field(name="📅 Durata Ban", value=f"**{self.giorni.value} giorni** - Se c'è scritto perma è PERMANENTE.", inline=False)
         embed.add_field(name="📝 MOTIVO UFFICIALE", value=f"**{self.motivo.value}**", inline=False)
         embed.add_field(name="📖 COSA È SUCCESSO - SPIEGAZIONE COMPLETA", value=f"{self.descrizione.value}", inline=False)
-        embed.add_field(name="⚖️ DECISIONE DELLO STAFF", value="Dopo aver controllato prove, clip e testimonianze, lo staff ha deciso di applicare il ban per mantenere la città pulita e rispettosa per tutti i cittadini. Chiunque infrange il regolamento in modo grave verrà punito allo stesso modo.", inline=False)
+        embed.add_field(name="⚖️ DECISIONE DELLO STAFF", value="Dopo aver controllato prove, clip e testimonianze, lo staff ha deciso di applicare il ban per mantenere la città pulita e rispettosa per tutti i cittadini.", inline=False)
         embed.set_footer(text=f"Firmato da: {interaction.user.display_name} | {interaction.user.name} | Staff Città")
         embed.set_author(name=interaction.user.display_name, icon_url=interaction.user.display_avatar.url)
 
         forum = bot.get_channel(FORUM_CHANNEL_ID)
         if isinstance(forum, discord.ForumChannel):
-            await forum.create_thread(name=f"BAN - {self.nome.value} - {self.giorni.value} giorni", content="Nuovo BAN", embed=embed)
-        
+            await forum.create_thread(
+                name=f"BAN - {self.nome.value} - {self.giorni.value} giorni",
+                embed=embed,
+                view=RevocaBanView(self.nome.value)
+            )
         await interaction.followup.send(f"✅ Ban di **{self.nome.value}** pubblicato!", ephemeral=True)
 
 # --- MODAL WARN ---
@@ -69,10 +88,9 @@ class WarnModal(discord.ui.Modal, title="WARN - Cittadino"):
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True)
         user_id, avatar = await get_roblox_data(self.nome.value)
-
         embed = discord.Embed(
             title="⚠️ WARN - AVVISO UFFICIALE",
-            description=f"Si comunica ufficialmente che il cittadino **{self.nome.value}** ha ricevuto un **WARN**.\n\nQuesto è un avviso ufficiale dello staff. Il cittadino è invitato a leggere attentamente cosa è successo e a non ripetere più questo comportamento.\nSe continuerà a infrangere le regole, riceverà altri warn fino al ban.",
+            description=f"Si comunica ufficialmente che il cittadino **{self.nome.value}** ha ricevuto un **WARN**.\n\nQuesto è un avviso ufficiale dello staff. Il cittadino è invitato a leggere attentamente cosa è successo e a non ripetere più questo comportamento.",
             color=0xFFA500
         )
         if avatar:
@@ -82,17 +100,19 @@ class WarnModal(discord.ui.Modal, title="WARN - Cittadino"):
         embed.add_field(name="🔢 Numero Warn", value=f"Questo è il **Warn numero {self.numero.value}**", inline=False)
         embed.add_field(name="📝 MOTIVO UFFICIALE", value=f"**{self.motivo.value}**", inline=False)
         embed.add_field(name="📖 COSA È SUCCESSO - SPIEGAZIONE COMPLETA", value=f"{self.descrizione.value}", inline=False)
-        embed.add_field(name="⚖️ COSA SUCCEDE ORA?", value="Il cittadino deve fare attenzione. Al raggiungimento di 3 warn verrà bannato dalla città. Si consiglia di rileggere il regolamento e comportarsi correttamente in RP.", inline=False)
+        embed.add_field(name="⚖️ COSA SUCCEDE ORA?", value="Al raggiungimento di 3 warn verrà bannato dalla città. Si consiglia di rileggere il regolamento e comportarsi correttamente in RP.", inline=False)
         embed.set_footer(text=f"Firmato da: {interaction.user.display_name} | {interaction.user.name} | Staff Città")
         embed.set_author(name=interaction.user.display_name, icon_url=interaction.user.display_avatar.url)
 
         forum = bot.get_channel(FORUM_CHANNEL_ID)
         if isinstance(forum, discord.ForumChannel):
-            await forum.create_thread(name=f"WARN {self.numero.value} - {self.nome.value}", content="Nuovo WARN", embed=embed)
-        
+            await forum.create_thread(
+                name=f"WARN {self.numero.value} - {self.nome.value}",
+                embed=embed
+            )
         await interaction.followup.send(f"✅ Warn di **{self.nome.value}** pubblicato!", ephemeral=True)
 
-# --- BOTTONI ---
+# --- BOTTONI PANNELLO ---
 class BanWarnView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
